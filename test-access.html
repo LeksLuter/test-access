@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест доступа</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f5f5f5; }
+        .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .ok { color: #10b981; }
+        .fail { color: #ef4444; }
+        .pending { color: #f59e0b; }
+        pre { background: #f0f0f0; padding: 8px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h2>🧪 Тест доступа к сервисам</h2>
+    <p>Открой эту страницу в Telegram WebView <b>без MTProto прокси</b></p>
+    
+    <div id="results">
+        <div class="card" id="cloudflare-test">⏳ Cloudflare Pages...</div>
+        <div class="card" id="github-test">⏳ GitHub Pages...</div>
+        <div class="card" id="netlify-test">⏳ Netlify...</div>
+        <div class="card" id="railway-test">⏳ Railway (твой сервер)...</div>
+        <div class="card" id="raw-github-test">⏳ Raw GitHub (для проверки)...</div>
+        <div class="card" id="ip-test">⏳ Определяем IP...</div>
+    </div>
+
+    <div class="card">
+        <h3>📋 Результат:</h3>
+        <pre id="log">Тестирую...</pre>
+    </div>
+
+    <script>
+        const log = [];
+        function logMsg(msg) {
+            log.push(msg);
+            document.getElementById('log').textContent = log.join('\n');
+        }
+
+        function test(id, name, url, timeoutMs = 10000) {
+            const el = document.getElementById(id);
+            el.textContent = '⏳ ' + name + '...';
+            el.className = 'card pending';
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+
+            fetch(url, { 
+                method: 'GET', 
+                mode: 'no-cors', 
+                signal: ctrl.signal,
+                cache: 'no-store'
+            })
+            .then(() => {
+                clearTimeout(timer);
+                el.textContent = '✅ ' + name + ' — доступен';
+                el.className = 'card ok';
+                logMsg('[' + new Date().toISOString().substr(11,8) + '] ✅ ' + name + ' OK (' + url + ')');
+            })
+            .catch(err => {
+                clearTimeout(timer);
+                el.textContent = '❌ ' + name + ' — ' + (err.name === 'AbortError' ? 'таймаут' : err.message);
+                el.className = 'card fail';
+                logMsg('[' + new Date().toISOString().substr(11,8) + '] ❌ ' + name + ' FAIL (' + err.message + ')');
+            });
+        }
+
+        // Запускаем тесты
+        logMsg('=== Запуск тестов ===');
+        logMsg('URL: ' + window.location.href);
+        logMsg('');
+
+        test('cloudflare-test', 'Cloudflare Pages', 'https://pages.cloudflare.com/', 8000);
+        test('github-test', 'GitHub Pages', 'https://pages.github.com/', 8000);
+        test('netlify-test', 'Netlify', 'https://www.netlify.com/', 8000);
+        test('railway-test', 'Railway (твой сервер)', window.location.origin, 15000);
+        test('raw-github-test', 'GitHub raw (CDN)', 'https://raw.githubusercontent.com/', 8000);
+
+        // Определяем IP
+        fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(5000) })
+            .then(r => r.json())
+            .then(d => {
+                const el = document.getElementById('ip-test');
+                el.textContent = '📱 IP: ' + (d.ip || 'не определён') + ' (' + (d.org || d.asn || 'ISP не определён') + ')';
+                el.className = 'card';
+                logMsg('IP: ' + d.ip + ' | ISP: ' + (d.org || 'N/A') + ' | City: ' + (d.city || 'N/A'));
+            })
+            .catch(e => {
+                const el = document.getElementById('ip-test');
+                el.textContent = '📱 IP: не определён (' + e.message + ')';
+                el.className = 'card fail';
+                logMsg('IP test FAIL: ' + e.message);
+            });
+    </script>
+</body>
+</html>
